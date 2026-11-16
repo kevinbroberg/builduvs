@@ -34,10 +34,18 @@ export const shardKeyOf = ev => (ev.round === 0 ? ev.id : ev.formatPeriod)
 // Games") pass through unchanged.
 export const cityOf = location => (location || '').split(',')[0].trim()
 
+// Events that ride the regional pipeline (round 0, own tab, own shard) but aren't
+// regionals. Keyed by event id (the folder name under regionals/).
+const EVENT_TITLES = {
+  '2026-11-14_detroit-mi-us': '2026 World Championship',
+}
+
 // Friendly event name:
+//   Titled events:       EVENT_TITLES entry
 //   Regionals (round 0): "<City> Regional"
 //   LCs (round 1–4):     "<Format> <City> Championship"
 export function eventName(ev) {
+  if (EVENT_TITLES[ev.id]) return EVENT_TITLES[ev.id]
   const city = cityOf(ev.location)
   if (ev.round === 0) return `${city} Regional`
   const fmt = labelByKey.get(ev.formatPeriod) ?? ''

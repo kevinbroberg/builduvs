@@ -337,7 +337,9 @@ function formatDeckFile(r, location, date, playerCount, cardSections = null) {
   for (const section of deck.sections ?? []) {
     const cards = section.cards.map(c => ({
       qty:  c.quantity ?? c.count ?? 1,
-      name: c.card?.display_name ?? c.card?.name ?? 'unknown',
+      // FT01 names on Hydra embed a newline ("Wendy Marvell,\nSky Dragon Slayer"),
+      // which would split the "Nx Name" line and drop the subtitle on parse.
+      name: (c.card?.display_name ?? c.card?.name ?? 'unknown').replace(/\s*[\r\n]+\s*/g, ' '),
     }));
     const total = cards.reduce((s, c) => s + c.qty, 0);
     lines.push(`## ${section.name} (${total} cards)`);
