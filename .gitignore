@@ -25,6 +25,9 @@ yarn-error.log*
 # images - download separately with script
 src/assets/images/card_images/**
 
+# generated OG share images (uploaded to R2, not committed)
+/og-out
+
 # Editor directories and files
 .idea
 *.suo
@@ -34,3 +37,18 @@ src/assets/images/card_images/**
 
 # Local Netlify folder
 .netlify
+
+data/altarrt-cache
+
+/lc-round1
+/lc-round2
+/lc-round3
+/lc-round4
+/regionals
+/archive
+/majors
+/data
+/.claude
+/scratch-ocr-*
+/be-cache
+/rulebooks

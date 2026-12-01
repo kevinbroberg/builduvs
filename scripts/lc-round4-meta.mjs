@@ -1,13 +1,5 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
-import { buildCharacterByCanonName } from '../src/js/cardeio_index.js';
-
-const cardeioIds = JSON.parse(readFileSync('src/assets/cardeio-ids.json', 'utf8'));
-// Canonicalize names for matching: lowercase + strip all punctuation/whitespace runs.
-// The hydra API's normalized_name drops commas/slashes/apostrophes (e.g.
-// "godzilla king of the monsters"), while cardeio-ids.json names keep them
-// ("godzilla, king of the monsters"), so both sides must be canonicalized to match.
-const canon = s => (s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-const characterByNormName = buildCharacterByCanonName(cardeioIds, canon);
+import { identifyCharacter, reresolveStandings } from './lib/hydra-character.mjs';
 
 const CF_BASE = 'https://cf-api.hydra.tabletop.gg/hydraproxy/api/v2';
 // As of 2026-08-26 hydra serves these endpoints without a token. HYDRA_TOKEN is
@@ -82,18 +74,6 @@ const readOverride = (eventId, standing) => {
   return existsSync(p) ? readFileSync(p, 'utf8').replace(/^﻿/, '') : null;
 };
 
-// Resolve the SUMMARY character from an override's Character section, mirroring
-// identifyCharacter(); null lets gen-locals fall back to the deck file's section.
-function overrideCharacter(md) {
-  const section = md.match(/^## [^\n]*Character[^\n]*\n([\s\S]*?)(?=\n## |$)/m)?.[1] ?? '';
-  for (const line of section.split('\n')) {
-    const name = line.match(/^\d+x\s+(.+)$/)?.[1];
-    const key = canon(name);
-    if (key && characterByNormName[key]) return characterByNormName[key];
-  }
-  return null;
-}
-
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const get = async url => {
@@ -120,24 +100,6 @@ const getPaged = async (url) => {
 
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 const eventFolder = (date, location) => `${date}_${slug(location)}`;
-
-function identifyCharacter(deck) {
-  const sections = deck.sections ?? [];
-  // Only scan the "Starting Character" section: main decks and sideboards can legally
-  // contain Character-typed cards (backup characters like "Jester Lavorre"), which
-  // would otherwise mis-resolve as the deck's character. Fall back to all sections
-  // only if no character-named section exists.
-  const charSections = sections.filter(s => /character/i.test(s.name ?? ''));
-  for (const section of (charSections.length ? charSections : sections)) {
-    for (const card of section.cards ?? []) {
-      for (const field of [card.card?.normalized_name, card.card?.name, card.card?.display_name]) {
-        const key = canon(field);
-        if (key && characterByNormName[key]) return characterByNormName[key];
-      }
-    }
-  }
-  return null;
-}
 
 async function processEvent([eventId, location, date]) {
   const event = await get(`${CF_BASE}/events/${eventId}/`);
@@ -400,12 +362,12 @@ function formatSummary(event) {
     const dir = `${OUT_DIR}/${eventFolder(e.date, e.location)}`;
     mkdirSync(dir, { recursive: true });
 
-    // Don't mutate the cached standings: overrides are re-read on every run.
-    const standings = e.standings.map(r => {
-      const override = readOverride(e.eventId, r.standing);
-      if (!override) return r;
-      process.stderr.write(`  [override] ${e.eventId} #${r.standing}\n`);
-      return { ...r, override, character: r.deck ? r.character : overrideCharacter(override) };
+    // Don't mutate the cached standings: overrides are re-read, and characters
+    // re-resolved from cached decks (see reresolveStandings), on every run.
+    const standings = reresolveStandings(e.standings, standing => {
+      const override = readOverride(e.eventId, standing);
+      if (override) process.stderr.write(`  [override] ${e.eventId} #${standing}\n`);
+      return override;
     });
 
     const BOM = '﻿';
